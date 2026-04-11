@@ -1,0 +1,13 @@
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.env
+.idea/
+.vscode/
+
+# 本地面试报告存档（可删）
+data/reports/*.json
+
+# 知识库向量缓存（可删，重启会按 md 重建）
+data/kb_embed_cache/

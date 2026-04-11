@@ -1,0 +1,80 @@
+{
+  "role_id": "python_algorithm",
+  "role_name": "Python 算法工程师（数据/ML 向）",
+  "description": "Python、数据结构、算法、机器学习基础与数据处理场景",
+  "categories": ["技术基础", "项目经历", "场景设计", "行为面试"],
+  "sample_questions": [
+    {
+      "id": "pa-001",
+      "category": "技术基础",
+      "question": "请说明 Python 中列表与元组的区别，以及各自典型使用场景。",
+      "follow_up_hints": ["可变性", "作为 dict 键"]
+    },
+    {
+      "id": "pa-002",
+      "category": "技术基础",
+      "question": "解释时间复杂度 O(n log n) 的常见算法或排序过程。",
+      "follow_up_hints": ["归并排序", "堆排序"]
+    },
+    {
+      "id": "pa-003",
+      "category": "技术基础",
+      "question": "什么是过拟合与欠拟合？各有哪些常见缓解手段？",
+      "follow_up_hints": ["正则化", "交叉验证", "更多数据"]
+    },
+    {
+      "id": "pa-004",
+      "category": "技术基础",
+      "question": "NumPy 与 Python 原生 list 在数值计算上主要差异是什么？",
+      "follow_up_hints": ["向量化", "内存布局"]
+    },
+    {
+      "id": "pa-005",
+      "category": "项目经历",
+      "question": "介绍一个你用 Python 完成的数据分析或模型相关项目：你的职责、数据规模、用了哪些库。",
+      "follow_up_hints": ["特征工程", "评估指标", "复现性"]
+    },
+    {
+      "id": "pa-006",
+      "category": "项目经历",
+      "question": "项目中如何划分训练集/验证集/测试集？如何避免数据泄漏？",
+      "follow_up_hints": ["时间序列切分", "样本泄露"]
+    },
+    {
+      "id": "pa-007",
+      "category": "项目经历",
+      "question": "若模型线下效果好、线上效果差，你会从哪些方向排查？",
+      "follow_up_hints": ["分布漂移", "特征不一致", "评估口径"]
+    },
+    {
+      "id": "pa-008",
+      "category": "场景设计",
+      "question": "给定海量日志，需要统计 Top K 热词，内存有限，你会如何设计？",
+      "follow_up_hints": ["分治", "近似算法", "MapReduce 思路"]
+    },
+    {
+      "id": "pa-009",
+      "category": "场景设计",
+      "question": "要对用户行为做实时推荐特征更新，你会考虑哪些工程问题？",
+      "follow_up_hints": ["延迟", "一致性", "特征存储"]
+    },
+    {
+      "id": "pa-010",
+      "category": "场景设计",
+      "question": "如何判断两个集合是否高度相似（如用户兴趣）？可谈思路不必写代码。",
+      "follow_up_hints": ["Jaccard", "向量相似度"]
+    },
+    {
+      "id": "pa-011",
+      "category": "行为面试",
+      "question": "描述一次你在团队中解决分歧或推动方案落地的经历。",
+      "follow_up_hints": ["STAR", "结果与反思"]
+    },
+    {
+      "id": "pa-012",
+      "category": "行为面试",
+      "question": "你最近主动学习的一项新技术是什么？如何应用到实践或项目中？",
+      "follow_up_hints": ["学习路径", "产出"]
+    }
+  ]
+}

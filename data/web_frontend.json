@@ -1,0 +1,80 @@
+{
+  "role_id": "web_frontend",
+  "role_name": "Web 前端开发工程师",
+  "description": "HTML/CSS/JS、框架、性能、工程化与浏览器原理",
+  "categories": ["技术基础", "项目经历", "场景设计", "行为面试"],
+  "sample_questions": [
+    {
+      "id": "wf-001",
+      "category": "技术基础",
+      "question": "浏览器从输入 URL 到页面展示，大致经历哪些步骤？",
+      "follow_up_hints": ["重排与重绘", "缓存策略"]
+    },
+    {
+      "id": "wf-002",
+      "category": "技术基础",
+      "question": "JavaScript 事件循环中微任务与宏任务的大致执行顺序？",
+      "follow_up_hints": ["Promise", "setTimeout"]
+    },
+    {
+      "id": "wf-003",
+      "category": "技术基础",
+      "question": "跨域是什么？开发环境与生产环境常见解决方案？",
+      "follow_up_hints": ["CORS", "代理"]
+    },
+    {
+      "id": "wf-004",
+      "category": "技术基础",
+      "question": "Vue3 与 Vue2 响应式实现思路上的主要差异（概念）？",
+      "follow_up_hints": ["Proxy", "defineProperty"]
+    },
+    {
+      "id": "wf-005",
+      "category": "项目经历",
+      "question": "介绍一个你负责的前端项目或页面：技术栈、你的职责与难点。",
+      "follow_up_hints": ["性能", "兼容", "协作"]
+    },
+    {
+      "id": "wf-006",
+      "category": "项目经历",
+      "question": "首屏慢的问题你如何分析与优化？举 2～3 个手段。",
+      "follow_up_hints": ["拆包", "缓存", "图片"]
+    },
+    {
+      "id": "wf-007",
+      "category": "项目经历",
+      "question": "与后端联调时遇到过哪些常见问题？如何约定接口与错误处理？",
+      "follow_up_hints": ["Mock", "状态码", "类型"]
+    },
+    {
+      "id": "wf-008",
+      "category": "场景设计",
+      "question": "长列表渲染卡顿，你会从哪些方面优化？",
+      "follow_up_hints": ["虚拟列表", "分页", "防抖"]
+    },
+    {
+      "id": "wf-009",
+      "category": "场景设计",
+      "question": "大表单场景下如何做校验与提交体验优化？",
+      "follow_up_hints": ["分步", "防抖", "草稿"]
+    },
+    {
+      "id": "wf-010",
+      "category": "场景设计",
+      "question": "如何做前端错误监控与关键指标采集（概念即可）？",
+      "follow_up_hints": ["上报", "Source Map"]
+    },
+    {
+      "id": "wf-011",
+      "category": "行为面试",
+      "question": "产品或 UI 稿与实现有冲突时，你如何沟通与推进？",
+      "follow_up_hints": ["优先级", "验收标准"]
+    },
+    {
+      "id": "wf-012",
+      "category": "行为面试",
+      "question": "描述一次你在 deadline 下交付功能的经历与反思。",
+      "follow_up_hints": ["裁剪范围", "风险沟通"]
+    }
+  ]
+}

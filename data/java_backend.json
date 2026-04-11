@@ -1,0 +1,80 @@
+{
+  "role_id": "java_backend",
+  "role_name": "Java 后端开发工程师",
+  "description": "Java/Spring、数据库、缓存消息、分布式与常见后端场景",
+  "categories": ["技术基础", "项目经历", "场景设计", "行为面试"],
+  "sample_questions": [
+    {
+      "id": "jb-001",
+      "category": "技术基础",
+      "question": "请说明 HashMap 在 JDK8+ 中的底层结构与扩容时机。",
+      "follow_up_hints": ["红黑树化条件", "并发下的问题"]
+    },
+    {
+      "id": "jb-002",
+      "category": "技术基础",
+      "question": "synchronized 与 ReentrantLock 的主要区别与适用场景？",
+      "follow_up_hints": ["可中断", "公平锁"]
+    },
+    {
+      "id": "jb-003",
+      "category": "技术基础",
+      "question": "Spring 中 @Transactional 事务在什么情况下会失效？",
+      "follow_up_hints": ["自调用", "异常类型", "rollbackFor"]
+    },
+    {
+      "id": "jb-004",
+      "category": "技术基础",
+      "question": "MyBatis 中 #{} 与 ${} 有何区别？为何与 SQL 注入相关？",
+      "follow_up_hints": ["预编译", "动态表名场景"]
+    },
+    {
+      "id": "jb-005",
+      "category": "项目经历",
+      "question": "介绍一个你负责的后端模块：业务背景、你的职责、技术栈与难点。",
+      "follow_up_hints": ["STAR", "数据量与 QPS 量级"]
+    },
+    {
+      "id": "jb-006",
+      "category": "项目经历",
+      "question": "项目中如何保证关键接口的幂等？遇到过重复提交吗？",
+      "follow_up_hints": ["唯一键", "Token", "状态机"]
+    },
+    {
+      "id": "jb-007",
+      "category": "项目经历",
+      "question": "一次线上慢查询或接口超时，你的排查路径是什么？",
+      "follow_up_hints": ["EXPLAIN", "日志", "链路"]
+    },
+    {
+      "id": "jb-008",
+      "category": "场景设计",
+      "question": "如何设计一个限流接口，防止恶意刷请求？",
+      "follow_up_hints": ["令牌桶与漏桶", "分布式限流"]
+    },
+    {
+      "id": "jb-009",
+      "category": "场景设计",
+      "question": "缓存与数据库双写时，如何保证最终一致或减少不一致窗口？",
+      "follow_up_hints": ["Cache Aside", "延迟双删"]
+    },
+    {
+      "id": "jb-010",
+      "category": "场景设计",
+      "question": "秒杀场景下如何防止超卖？可谈乐观锁、队列、预减库存等思路。",
+      "follow_up_hints": ["数据库行锁", "Redis 预减"]
+    },
+    {
+      "id": "jb-011",
+      "category": "行为面试",
+      "question": "描述一次你在团队中推动技术方案或解决跨组问题的经历。",
+      "follow_up_hints": ["冲突", "数据说服", "结果"]
+    },
+    {
+      "id": "jb-012",
+      "category": "行为面试",
+      "question": "你如何在短时间内学习一门新技术并应用到项目？举例说明。",
+      "follow_up_hints": ["文档与实践", "输出"]
+    }
+  ]
+}

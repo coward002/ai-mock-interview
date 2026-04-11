@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI 模拟面试</title>
+    <link rel="stylesheet" href="/static/style.css" />
+    <script
+      src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"
+      defer
+    ></script>
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <h1>AI 模拟面试</h1>
+        <p>
+          校招一面模拟：<strong>Java 后端</strong>、<strong>Web 前端</strong>、<strong>Python 算法（数据/ML 向）</strong>三岗位差异化题库与知识库（RAG）；支持<strong>文字</strong>与<strong>语音</strong>输入。请通过本页地址访问（与
+          API 同域），勿用本地文件直接打开。
+        </p>
+        <ul class="phase-strip" aria-label="面试环节">
+          <li>开场</li>
+          <li>自我介绍</li>
+          <li>专业问答</li>
+          <li>反问</li>
+          <li>收尾</li>
+        </ul>
+      </header>
+
+      <section class="panel" id="setup">
+        <h2>1. 选择岗位</h2>
+        <div class="row">
+          <label for="role">岗位</label>
+          <select id="role" aria-label="选择面试岗位"></select>
+          <button type="button" id="start">开始面试</button>
+        </div>
+        <div id="status"></div>
+      </section>
+
+      <section class="panel hidden" id="chat-panel">
+        <h2>2. 面试中</h2>
+        <div id="role-badge"></div>
+        <div id="chat-status"></div>
+
+        <div class="mode-tabs" role="tablist" aria-label="输入方式">
+          <button type="button" class="mode-tab active" id="tab-text" role="tab" aria-selected="true">
+            文字对话
+          </button>
+          <button type="button" class="mode-tab" id="tab-voice" role="tab" aria-selected="false">
+            语音通话
+          </button>
+        </div>
+
+        <p class="chat-hint" id="mode-hint">
+          <strong>文字模式</strong>：在输入框打字，Enter 发送。
+        </p>
+
+        <div class="output-bar hidden" id="tts-output-bar" aria-label="语音播报控制">
+          <span class="output-bar-label">播报</span>
+          <span class="output-bar-note">面试官回复将语音播报</span>
+          <button type="button" class="secondary" id="tts-pause" disabled>暂无播放</button>
+          <button type="button" class="secondary tts-skip" id="tts-skip" title="终止当前朗读（下一段仍会播报）">
+            跳过本段
+          </button>
+        </div>
+
+        <div id="messages-wrap">
+          <div id="messages" aria-live="polite"></div>
+        </div>
+
+        <div id="panel-text" class="mode-panel">
+          <div class="input-row">
+            <textarea
+              id="answer"
+              rows="3"
+              placeholder="输入回答，Enter 发送，Shift+Enter 换行"
+            ></textarea>
+            <div class="send-col">
+              <button type="button" id="send">发送</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="panel-voice" class="mode-panel hidden">
+          <div class="call-card">
+            <div class="call-visual">
+              <div class="call-avatar" id="call-avatar" aria-hidden="true">面试官</div>
+              <div class="call-line-wrap" id="call-line">
+                <p class="call-line-status">
+                  先点一次麦克风开始录音，说完再点一次结束；结束后自动发送并等待面试官回复。
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              class="mic-big"
+              id="ptt-btn"
+              aria-label="点击开始或结束录音"
+              aria-pressed="false"
+            >
+              <span class="mic-icon" aria-hidden="true"></span>
+              <span class="mic-label">点击开始说话</span>
+            </button>
+            <p class="ptt-hint">
+              使用 Chrome / Edge；需允许麦克风。录音中按钮会变红，再点一次结束识别并发送。
+            </p>
+            <div class="voice-opts">
+              <label class="opt-label">
+                <input type="checkbox" id="voice-show-log" checked />
+                显示完整对话记录（关闭后更像通话，仅保留本行提示）
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="chat-actions">
+          <button type="button" class="secondary" id="report">生成评估报告</button>
+          <button type="button" class="secondary" id="reset">结束并重选</button>
+        </div>
+      </section>
+
+      <section class="panel hidden" id="report-panel" aria-live="polite">
+        <h2>3. 面试评估报告</h2>
+        <p class="chat-hint">
+          基于当前对话与岗位知识库摘录（RAG）由大模型生成：含多维得分、表达与互动分析、个性化提升计划等，仅供参考。
+        </p>
+        <div id="report-content" class="report-content"></div>
+      </section>
+
+      <section class="panel" id="history-panel">
+        <h2>4. 历史报告</h2>
+        <p class="chat-hint">每次「生成评估报告」默认会保存到本机 data/reports。</p>
+        <ul id="history-list" class="history-list"></ul>
+        <div id="history-detail" class="report-content hidden"></div>
+      </section>
+
+      <section class="panel" id="chart-panel">
+        <h2>5. 成长曲线</h2>
+        <p class="chat-hint">
+          按已保存报告绘制：默认含<strong>综合分</strong>（整场得分，主曲线）及技术 / 表达 / 逻辑三维；无数据时为空。
+        </p>
+        <div class="chart-wrap">
+          <canvas id="growth-chart" height="220"></canvas>
+        </div>
+        <p id="chart-empty" class="chat-hint"></p>
+      </section>
+
+      <footer class="note">
+        API 文档：<a href="/docs">/docs</a>
+      </footer>
+    </div>
+    <script src="/static/app.js" defer></script>
+  </body>
+</html>
