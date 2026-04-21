@@ -44,6 +44,7 @@ copy .env.example .env
 ```powershell
 python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 
 浏览器访问：**http://127.0.0.1:8000/ui**  
 API 文档：**http://127.0.0.1:8000/docs**
@@ -77,6 +78,7 @@ API 文档：**http://127.0.0.1:8000/docs**
 - **岗位**：Java 后端、Web 前端、Python 算法（数据/ML 向），题库 + 分岗 system 提示词 + `knowledge/<role_id>/` 知识库。
 - **对话**：`POST /chat`，支持用户消息可选 **`meta`**（语音轮次含 `audio_analysis` 等）。
 - **语音**：前端 **MediaRecorder** 录音 → **`POST /audio/analyze`**（Whisper 转写 + 语速/清晰度/自信度等）→ 文本进入聊天；转写结果经 **`zhconv`** 统一为**简体**（需已安装依赖）。
+- **术语纠错**：识别后自动执行「内置技术词库 + 可配置词表」纠错，按岗位（Java 后端 / Web 前端 / Python 算法）增强技术词准确率；可在 `data/stt_hotwords/*.json` 持续扩展。
 - **追问与节奏**：`followup_hints` 按岗位关键词向 system 注入追问与轮次提示（需请求带 **`role_id`**）。
 - **报告**：`POST /interview/report`；历史与曲线读写 **`data/reports/`**。
 
@@ -93,6 +95,8 @@ API 文档：**http://127.0.0.1:8000/docs**
 | `WHISPER_BEAM_SIZE` / `WHISPER_TEMPERATURE` | 识别速度与质量权衡 |
 | `WHISPER_PRELOAD` | `true` 启动即加载模型；`false` 首次语音时再加载（默认） |
 | `WHISPER_SKIP_PITCH` | 为 `true` 时跳过音高分析以加速完整分析 |
+| `STT_TERMS_ENABLED` | 是否启用识别后术语纠错（默认开启） |
+| `STT_TERMS_DIR` | 术语词表目录（默认 `data/stt_hotwords`） |
 
 详见 `.env.example` 注释。
 

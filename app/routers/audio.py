@@ -61,6 +61,7 @@ class AudioUploadResponse(BaseModel):
 @router.post("/upload", response_model=AudioUploadResponse)
 async def upload_audio(
     file: UploadFile = File(..., description="音频文件 (webm/wav/mp3/ogg)"),
+    role_id: str | None = Form(default=None, description="当前面试岗位ID，用于术语纠错增强"),
 ):
     """
     上传音频文件进行语音识别。
@@ -85,7 +86,7 @@ async def upload_audio(
 
     # 语音识别
     try:
-        result = transcribe_with_whisper(audio_bytes)
+        result = transcribe_with_whisper(audio_bytes, role_id=role_id)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"语音识别失败: {e}")
 
@@ -114,6 +115,7 @@ async def upload_audio(
 async def analyze_audio(
     file: UploadFile = File(..., description="音频文件"),
     language: str = Form(default="zh", description="语言代码"),
+    role_id: str | None = Form(default=None, description="当前面试岗位ID，用于术语纠错增强"),
     include_features: bool = Form(default=True, description="是否包含详细音频特征"),
     fast_features: bool = Form(
         default=False,
@@ -139,6 +141,7 @@ async def analyze_audio(
         result = analyze_speech_expression(
             audio_bytes,
             skip_pitch=True if fast_features else None,
+            role_id=role_id,
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"音频分析失败: {e}")
@@ -175,6 +178,7 @@ async def analyze_audio(
 @router.post("/quick-transcribe")
 async def quick_transcribe(
     file: UploadFile = File(...),
+    role_id: str | None = Form(default=None),
 ):
     """
     快速语音识别（仅返回文本，用于实时对话）。
@@ -185,7 +189,7 @@ async def quick_transcribe(
         raise HTTPException(status_code=400, detail=f"读取音频失败: {e}")
 
     try:
-        result = transcribe_with_whisper(audio_bytes)
+        result = transcribe_with_whisper(audio_bytes, role_id=role_id)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"语音识别失败: {e}")
 

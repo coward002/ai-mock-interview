@@ -15,9 +15,8 @@
 from __future__ import annotations
 
 import io
-import tempfile
-import wave
-import struct
+import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -42,12 +41,190 @@ def normalize_cn_script(text: str) -> str:
 _whisper_model = None
 _whisper_loaded_name: str | None = None
 _librosa = None
+_COMMON_TERM_REPLACEMENTS: tuple[tuple[str, str], ...] = (
+    ("spinboodle", "Spring Boot"),
+    ("spin boodle", "Spring Boot"),
+    ("springboodle", "Spring Boot"),
+    ("spring boo", "Spring Boot"),
+    ("spring 布的", "Spring Boot"),
+    ("spring 不得", "Spring Boot"),
+    ("my circle", "MySQL"),
+    ("my sequel", "MySQL"),
+    ("my sequal", "MySQL"),
+    ("my batis", "MyBatis"),
+    ("read this", "Redis"),
+    ("re this", "Redis"),
+    ("redison", "Redis"),
+    ("sirco", "SQL"),
+    ("g it", "Git"),
+    ("j d k", "JDK"),
+    ("api", "API"),
+    ("http", "HTTP"),
+    ("tcp ip", "TCP/IP"),
+    ("json", "JSON"),
+)
+
+_ROLE_TERM_REPLACEMENTS: dict[str, tuple[tuple[str, str], ...]] = {
+    "java_backend": (
+        ("spinboot", "Spring Boot"),
+        ("spring cloud", "Spring Cloud"),
+        ("spring mvc", "Spring MVC"),
+        ("my baitis", "MyBatis"),
+        ("hash map", "HashMap"),
+        ("array list", "ArrayList"),
+        ("re entrant lock", "ReentrantLock"),
+        ("transactional", "@Transactional"),
+        ("kafka", "Kafka"),
+        ("rabbit mq", "RabbitMQ"),
+        ("nacos", "Nacos"),
+    ),
+    "web_frontend": (
+        ("javascript", "JavaScript"),
+        ("types script", "TypeScript"),
+        ("view3", "Vue3"),
+        ("view2", "Vue2"),
+        ("react js", "React"),
+        ("node js", "Node.js"),
+        ("vite", "Vite"),
+        ("webpack", "Webpack"),
+        ("cors", "CORS"),
+        ("source map", "Source Map"),
+    ),
+    "python_algorithm": (
+        ("none pi", "NumPy"),
+        ("panda", "pandas"),
+        ("cycle kit learn", "scikit-learn"),
+        ("xg boost", "XGBoost"),
+        ("light gbm", "LightGBM"),
+        ("tensor flow", "TensorFlow"),
+        ("py touch", "PyTorch"),
+        ("jaccard", "Jaccard"),
+    ),
+}
+_COMMON_CN_REPLACEMENTS: tuple[tuple[str, str], ...] = (
+    ("接口连调", "接口联调"),
+    ("迪代", "迭代"),
+    ("反存", "缓存"),
+    ("硬拼", "应聘"),
+    ("技术战", "技术栈"),
+    ("技术战士", "技术栈是"),
+    ("技术站是", "技术栈是"),
+    ("我的技术战士", "我的技术栈是"),
+    ("主要技术战士", "主要技术栈是"),
+    ("形体", "使用 Git"),
+    ("做接手", "自我介绍"),
+)
+_cached_hotwords_common: tuple[tuple[str, str], ...] | None = None
+_cached_hotwords_role: dict[str, tuple[tuple[str, str], ...]] | None = None
 
 
 def _float_or(d: dict[str, Any], key: str, default: float) -> float:
     """与 dict.get 不同：键存在但值为 None 时仍返回 default。"""
     v = d.get(key)
     return default if v is None else float(v)
+
+
+def _replace_ignoring_case(text: str, src: str, dst: str) -> str:
+    return re.sub(re.escape(src), dst, text, flags=re.IGNORECASE)
+
+
+def _normalize_pair_rows(rows: Any) -> tuple[tuple[str, str], ...]:
+    pairs: list[tuple[str, str]] = []
+    if not isinstance(rows, list):
+        return ()
+    for row in rows:
+        if not isinstance(row, (list, tuple)) or len(row) != 2:
+            continue
+        src = str(row[0] or "").strip()
+        dst = str(row[1] or "").strip()
+        if not src or not dst:
+            continue
+        pairs.append((src, dst))
+    return tuple(pairs)
+
+
+def _load_hotwords_from_dir() -> tuple[tuple[tuple[str, str], ...], dict[str, tuple[tuple[str, str], ...]]]:
+    if not settings.stt_terms_enabled:
+        return (), {}
+    raw_dir = str(settings.stt_terms_dir or "data/stt_hotwords").strip() or "data/stt_hotwords"
+    base = Path(raw_dir)
+    terms_dir = base if base.is_absolute() else Path.cwd() / base
+    common_pairs: tuple[tuple[str, str], ...] = ()
+    role_pairs: dict[str, tuple[tuple[str, str], ...]] = {}
+    try:
+        common_path = terms_dir / "common.json"
+        if common_path.is_file():
+            payload = json.loads(common_path.read_text(encoding="utf-8"))
+            common_pairs = _normalize_pair_rows(payload.get("replacements"))
+        for role_id in ("java_backend", "web_frontend", "python_algorithm"):
+            role_path = terms_dir / f"{role_id}.json"
+            if not role_path.is_file():
+                continue
+            payload = json.loads(role_path.read_text(encoding="utf-8"))
+            role_pairs[role_id] = _normalize_pair_rows(payload.get("replacements"))
+    except Exception:
+        return (), {}
+    return common_pairs, role_pairs
+
+
+def _get_hotwords() -> tuple[tuple[tuple[str, str], ...], dict[str, tuple[tuple[str, str], ...]]]:
+    global _cached_hotwords_common, _cached_hotwords_role
+    if _cached_hotwords_common is not None and _cached_hotwords_role is not None:
+        return _cached_hotwords_common, _cached_hotwords_role
+    loaded_common, loaded_role = _load_hotwords_from_dir()
+    _cached_hotwords_common = loaded_common
+    _cached_hotwords_role = loaded_role
+    return _cached_hotwords_common, _cached_hotwords_role
+
+
+def _split_audio_by_silence(audio_16k: np.ndarray) -> list[tuple[int, int]]:
+    """基于静音切分较长音频，返回 [start_idx, end_idx) 采样点区间。"""
+    librosa = _get_librosa()
+    intervals = librosa.effects.split(
+        audio_16k,
+        top_db=int(settings.whisper_vad_top_db),
+        frame_length=2048,
+        hop_length=512,
+    )
+    if len(intervals) == 0:
+        return [(0, len(audio_16k))]
+
+    min_samples = int(max(1, settings.whisper_vad_min_chunk_ms) * 16)
+    merged: list[tuple[int, int]] = []
+    cur_start, cur_end = int(intervals[0][0]), int(intervals[0][1])
+    for s, e in intervals[1:]:
+        s_i, e_i = int(s), int(e)
+        # 相邻过近直接并段，减少句子被错误切碎
+        if s_i - cur_end <= 3200:
+            cur_end = e_i
+            continue
+        if cur_end - cur_start < min_samples:
+            cur_end = e_i
+            continue
+        merged.append((cur_start, cur_end))
+        cur_start, cur_end = s_i, e_i
+    merged.append((cur_start, cur_end))
+    return merged
+
+
+def normalize_transcript_terms(text: str, role_id: str | None = None) -> str:
+    """识别后术语归一：修正常见误识别，按岗位补充技术词。"""
+    out = str(text or "").strip()
+    if not out:
+        return ""
+    custom_common, custom_role = _get_hotwords()
+    role_key = (role_id or "").strip()
+    for src, dst in _COMMON_TERM_REPLACEMENTS:
+        out = _replace_ignoring_case(out, src, dst)
+    for src, dst in custom_common:
+        out = _replace_ignoring_case(out, src, dst)
+    for src, dst in _ROLE_TERM_REPLACEMENTS.get(role_key, ()):
+        out = _replace_ignoring_case(out, src, dst)
+    for src, dst in custom_role.get(role_key, ()):
+        out = _replace_ignoring_case(out, src, dst)
+    for src, dst in _COMMON_CN_REPLACEMENTS:
+        out = out.replace(src, dst)
+    return out
 
 
 def _get_whisper_model():
@@ -124,26 +301,6 @@ def load_audio_from_bytes(audio_bytes: bytes, filename: str = "audio.webm") -> t
         raise RuntimeError(f"无法加载音频文件: {e}")
 
 
-def convert_to_wav(audio_bytes: bytes, input_format: str = "webm") -> bytes:
-    """将音频转换为WAV格式（供Whisper使用）。"""
-    import soundfile as sf
-
-    # 加载音频
-    audio_array, sr = load_audio_from_bytes(audio_bytes)
-
-    # 重采样到16kHz
-    if sr != 16000:
-        librosa = _get_librosa()
-        audio_array = librosa.resample(audio_array, orig_sr=sr, target_sr=16000)
-        sr = 16000
-
-    # 转换为WAV字节
-    output = io.BytesIO()
-    sf.write(output, audio_array, sr, format='WAV', subtype='PCM_16')
-    output.seek(0)
-    return output.read()
-
-
 # ============================================================
 # Whisper语音识别
 # ============================================================
@@ -163,21 +320,15 @@ def _resample_to_16k(audio: np.ndarray, sr: int) -> np.ndarray:
     return librosa.resample(audio, orig_sr=sr, target_sr=16000).astype(np.float32)
 
 
-def transcribe_with_whisper_array(
-    audio: np.ndarray,
-    sr: int,
-    language: str = "zh",
+def _transcribe_single_chunk(
+    model: Any,
+    chunk_audio_16k: np.ndarray,
+    language: str,
+    *,
+    with_initial_prompt: bool,
 ) -> dict[str, Any]:
-    """
-    对已加载的波形做 Whisper 转写（整段音频，无 30 秒 pad_or_trim 截断）。
-    """
     import torch
 
-    model = _get_whisper_model()
-    duration_sec = float(len(audio)) / float(sr)
-    audio_16k = _resample_to_16k(audio, sr)
-
-    # transcribe 内部按块处理长音频，避免 whisper.decode + pad_or_trim 只认 30 秒窗口
     transcribe_kw: dict[str, Any] = {
         "fp16": torch.cuda.is_available(),
         "verbose": False,
@@ -187,33 +338,75 @@ def transcribe_with_whisper_array(
     }
     if language:
         transcribe_kw["language"] = language
-    # 减轻繁体输出，与 normalize_cn_script 双保险
-    if (language or "").lower() in ("zh", "chinese"):
+    if with_initial_prompt and (language or "").lower() in ("zh", "chinese"):
         transcribe_kw.setdefault(
             "initial_prompt",
             "以下为普通话口语，请用规范简体中文书写，专有名词可用常见英文。",
         )
-    raw = model.transcribe(audio_16k, **transcribe_kw)
+    return model.transcribe(chunk_audio_16k, **transcribe_kw)
 
-    text = normalize_cn_script((raw.get("text") or "").strip())
+
+def transcribe_with_whisper_array(
+    audio: np.ndarray,
+    sr: int,
+    language: str = "zh",
+    role_id: str | None = None,
+) -> dict[str, Any]:
+    """
+    对已加载的波形做 Whisper 转写（整段音频，无 30 秒 pad_or_trim 截断）。
+    """
+    model = _get_whisper_model()
+    duration_sec = float(len(audio)) / float(sr)
+    audio_16k = _resample_to_16k(audio, sr)
+    use_vad = bool(settings.whisper_vad_enabled) and duration_sec >= float(settings.whisper_vad_min_duration_sec)
+    chunks: list[tuple[int, int]]
+    if use_vad:
+        chunks = _split_audio_by_silence(audio_16k)
+    else:
+        chunks = [(0, len(audio_16k))]
+
+    raw_text_parts: list[str] = []
     segments_out: list[dict[str, Any]] = []
     logprob_weights: list[tuple[float, float]] = []
 
-    for seg in raw.get("segments") or []:
-        if isinstance(seg, dict):
-            start = float(seg.get("start", 0))
-            end = float(seg.get("end", 0))
-            stext = str(seg.get("text", "")).strip()
-            lp = seg.get("avg_logprob")
-        else:
-            start = float(getattr(seg, "start", 0))
-            end = float(getattr(seg, "end", 0))
-            stext = str(getattr(seg, "text", "") or "").strip()
-            lp = getattr(seg, "avg_logprob", None)
-        segments_out.append({"start": start, "end": end, "text": normalize_cn_script(stext)})
-        if lp is not None:
-            w = max(0.001, end - start)
-            logprob_weights.append((float(lp), w))
+    for idx, (s_i, e_i) in enumerate(chunks):
+        chunk_audio = audio_16k[s_i:e_i]
+        if len(chunk_audio) < 1600:
+            continue
+        chunk_offset_sec = float(s_i) / 16000.0
+        raw = _transcribe_single_chunk(
+            model,
+            chunk_audio,
+            language,
+            with_initial_prompt=(idx == 0),
+        )
+        part = str(raw.get("text") or "").strip()
+        if part:
+            raw_text_parts.append(part)
+        for seg in raw.get("segments") or []:
+            if isinstance(seg, dict):
+                start = float(seg.get("start", 0)) + chunk_offset_sec
+                end = float(seg.get("end", 0)) + chunk_offset_sec
+                stext = str(seg.get("text", "")).strip()
+                lp = seg.get("avg_logprob")
+            else:
+                start = float(getattr(seg, "start", 0)) + chunk_offset_sec
+                end = float(getattr(seg, "end", 0)) + chunk_offset_sec
+                stext = str(getattr(seg, "text", "") or "").strip()
+                lp = getattr(seg, "avg_logprob", None)
+            segments_out.append(
+                {
+                    "start": start,
+                    "end": end,
+                    "text": normalize_transcript_terms(normalize_cn_script(stext), role_id=role_id),
+                }
+            )
+            if lp is not None:
+                w = max(0.001, end - start)
+                logprob_weights.append((float(lp), w))
+
+    raw_text = " ".join(raw_text_parts).strip()
+    text = normalize_transcript_terms(normalize_cn_script(raw_text), role_id=role_id)
 
     confidence_avg: float | None = None
     if logprob_weights:
@@ -234,6 +427,7 @@ def transcribe_with_whisper_array(
 def transcribe_with_whisper(
     audio_bytes: bytes,
     language: str = "zh",
+    role_id: str | None = None,
 ) -> dict[str, Any]:
     """
     使用Whisper进行语音识别，返回详细结果。
@@ -246,12 +440,7 @@ def transcribe_with_whisper(
     - duration_sec: 音频时长
     """
     audio_array, sr = load_audio_from_bytes(audio_bytes)
-    return transcribe_with_whisper_array(audio_array, sr, language=language)
-
-
-# ============================================================
-# 音频特征提取（librosa）
-# ============================================================
+    return transcribe_with_whisper_array(audio_array, sr, language=language, role_id=role_id)
 
 def _extract_audio_features_array(
     audio: np.ndarray,
@@ -391,6 +580,7 @@ def analyze_speech_expression(
     transcript_result: dict[str, Any] | None = None,
     *,
     skip_pitch: bool | None = None,
+    role_id: str | None = None,
 ) -> dict[str, Any]:
     """
     综合分析语音表达：语速、清晰度、自信度。
@@ -407,7 +597,7 @@ def analyze_speech_expression(
 
     # 1. 语音识别（与特征共用一次解码，省 IO/解码）
     if transcript_result is None:
-        transcript_result = transcribe_with_whisper_array(audio, sr)
+        transcript_result = transcribe_with_whisper_array(audio, sr, role_id=role_id)
 
     # 2. 音频特征提取
     audio_features = _extract_audio_features_array(audio, sr, include_pitch=do_pitch)

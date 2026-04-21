@@ -42,6 +42,17 @@ class Settings(BaseSettings):
     whisper_preload: bool = False
     # 为 true 时完整表达分析跳过 librosa.pyin 音高（最耗时的一步），清晰度/自信度中音调相关用默认代理。
     whisper_skip_pitch: bool = False
+    # 为 true 时对较长音频先做静音分段，再逐段转写，降低长句串词。
+    whisper_vad_enabled: bool = True
+    # 超过该时长（秒）才启用静音分段；短音频直接整段识别。
+    whisper_vad_min_duration_sec: float = 8.0
+    # librosa.effects.split 的静音阈值（dB），越小越不容易切段。
+    whisper_vad_top_db: int = 32
+    # 切段后最短保留时长（毫秒），避免过碎短片段。
+    whisper_vad_min_chunk_ms: int = 700
+    # 语音识别后术语纠错配置：默认读取 data/stt_hotwords/ 下词表（不存在则用内置词表）。
+    stt_terms_enabled: bool = True
+    stt_terms_dir: str = "data/stt_hotwords"
 
 
 settings = Settings()

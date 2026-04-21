@@ -667,6 +667,7 @@
             const formData = new FormData();
             formData.append('file', wavBlob, 'recording.wav');
             formData.append('language', 'zh');
+            if (state.role) formData.append('role_id', state.role);
 
             const res = await fetch('/audio/analyze', {
               method: 'POST',

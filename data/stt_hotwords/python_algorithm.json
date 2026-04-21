@@ -1,0 +1,24 @@
+{
+  "replacements": [
+    ["none pi", "NumPy"],
+    ["numpy", "NumPy"],
+    ["panda", "pandas"],
+    ["mat plot lib", "Matplotlib"],
+    ["seaborn", "Seaborn"],
+    ["scipy", "SciPy"],
+    ["cycle kit learn", "scikit-learn"],
+    ["xg boost", "XGBoost"],
+    ["light gbm", "LightGBM"],
+    ["cat boost", "CatBoost"],
+    ["tensor flow", "TensorFlow"],
+    ["py torch", "PyTorch"],
+    ["jaccard", "Jaccard"],
+    ["a u c", "AUC"],
+    ["f one", "F1"],
+    ["k means", "KMeans"],
+    ["db scan", "DBSCAN"],
+    ["l s t m", "LSTM"],
+    ["transformer", "Transformer"],
+    ["p y", "Py"]
+  ]
+}

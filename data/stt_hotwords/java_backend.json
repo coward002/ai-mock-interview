@@ -1,0 +1,29 @@
+{
+  "replacements": [
+    ["spring boot", "Spring Boot"],
+    ["spring cloud", "Spring Cloud"],
+    ["spring mvc", "Spring MVC"],
+    ["spring security", "Spring Security"],
+    ["mybatis plus", "MyBatis-Plus"],
+    ["hash map", "HashMap"],
+    ["array list", "ArrayList"],
+    ["linked list", "LinkedList"],
+    ["re entrant lock", "ReentrantLock"],
+    ["transactional", "@Transactional"],
+    ["j m m", "JMM"],
+    ["a o p", "AOP"],
+    ["i o c", "IoC"],
+    ["r p c", "RPC"],
+    ["kafka", "Kafka"],
+    ["rabbit mq", "RabbitMQ"],
+    ["rocket mq", "RocketMQ"],
+    ["nacos", "Nacos"],
+    ["sentinel", "Sentinel"],
+    ["dubbo", "Dubbo"],
+    ["zookeeper", "ZooKeeper"],
+    ["redis", "Redis"],
+    ["mysql", "MySQL"],
+    ["junit", "JUnit"],
+    ["maven", "Maven"]
+  ]
+}

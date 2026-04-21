@@ -1,0 +1,20 @@
+{
+  "replacements": [
+    ["my circle", "MySQL"],
+    ["my sequel", "MySQL"],
+    ["my batis", "MyBatis"],
+    ["read this", "Redis"],
+    ["sirco", "SQL"],
+    ["springboo", "Spring Boot"],
+    ["spring bood", "Spring Boot"],
+    ["g it", "Git"],
+    ["rest full", "RESTful"],
+    ["api", "API"],
+    ["json", "JSON"],
+    ["http", "HTTP"],
+    ["tcp ip", "TCP/IP"],
+    ["j d k", "JDK"],
+    ["j v m", "JVM"],
+    ["ci cd", "CI/CD"]
+  ]
+}
