@@ -1,6 +1,61 @@
 (() => {
   const $ = (id) => document.getElementById(id);
 
+  // ===== Toast 通知系统 =====
+  const toastContainer = document.createElement('div');
+  toastContainer.className = 'toast-container';
+  document.body.appendChild(toastContainer);
+
+  function showToast(message, type = 'info', duration = 3000) {
+    const toast = document.createElement('div');
+    toast.className = `toast toast-${type}`;
+    const icons = {
+      success: '✓',
+      error: '✕',
+      warning: '⚠',
+      info: 'ℹ'
+    };
+    toast.innerHTML = `
+      <span class="toast-icon">${icons[type] || icons.info}</span>
+      <span class="toast-message">${escapeHtml(message)}</span>
+      <button class="toast-close" onclick="this.parentElement.remove()">✕</button>
+    `;
+    toastContainer.appendChild(toast);
+    setTimeout(() => {
+      toast.style.opacity = '0';
+      toast.style.transform = 'translateX(100%)';
+      setTimeout(() => toast.remove(), 300);
+    }, duration);
+  }
+
+  // ===== 打字指示器 =====
+  function showTypingIndicator() {
+    const indicator = document.createElement('div');
+    indicator.className = 'typing-indicator';
+    indicator.id = 'typing-indicator';
+    indicator.innerHTML = '<span></span><span></span><span></span>';
+    elMessages.appendChild(indicator);
+    elMessages.scrollTop = elMessages.scrollHeight;
+  }
+
+  function hideTypingIndicator() {
+    const indicator = $('typing-indicator');
+    if (indicator) indicator.remove();
+  }
+
+  // ===== 按钮加载状态 =====
+  function setButtonLoading(btn, loading) {
+    if (loading) {
+      btn.dataset.originalText = btn.textContent;
+      btn.classList.add('btn-loading');
+      btn.disabled = true;
+    } else {
+      btn.classList.remove('btn-loading');
+      btn.textContent = btn.dataset.originalText || btn.textContent;
+      btn.disabled = false;
+    }
+  }
+
   const elRole = $("role");
   const elStart = $("start");
   const elSetup = $("setup");
@@ -389,6 +444,9 @@
     }
     if (elAnswer) elAnswer.value = "";
 
+    // 显示打字指示器
+    showTypingIndicator();
+
     try {
       const data = await fetchJson("/chat", {
         method: "POST",
@@ -398,6 +456,7 @@
           role_id: state.role || undefined,
         }),
       });
+      hideTypingIndicator();
       const reply = (data && data.content) || "";
       state.messages.push({ role: "assistant", content: reply });
       appendBubble("assistant", reply);
@@ -406,9 +465,12 @@
         updateVoiceLinePreview(trimmed, reply);
       }
       setStatus("");
+      showToast("收到回复", "success", 2000);
     } catch (e) {
+      hideTypingIndicator();
       state.messages.pop();
       setStatus(String(e.message || e), true);
+      showToast("发送失败: " + (e.message || e), "error");
     } finally {
       elSend.disabled = false;
       if (elAnswer) {
@@ -422,9 +484,11 @@
     const roleId = elRole.value;
     if (!roleId) {
       setStatus("请先选择一个岗位。", true);
+      showToast("请先选择一个岗位", "warning");
       return;
     }
     elStart.disabled = true;
+    setButtonLoading(elStart, true);
     setStatus("正在初始化会话…");
     try {
       const data = await fetchJson("/interview/start", {
@@ -459,10 +523,13 @@
         }, 450);
       }
       setStatus("");
+      showToast("面试已开始，祝你好运！", "success");
       if (uiMode === "text" && elAnswer) elAnswer.focus();
     } catch (e) {
       setStatus(String(e.message || e), true);
+      showToast("启动失败: " + (e.message || e), "error");
     } finally {
+      setButtonLoading(elStart, false);
       elStart.disabled = false;
     }
   });
@@ -910,16 +977,24 @@
   elReport.addEventListener("click", async () => {
     if (!state.role || !state.messages.length) {
       setStatus("请先完成面试对话。", true);
+      showToast("请先完成面试对话", "warning");
       return;
     }
     const ua = state.messages.filter((m) => m.role === "user").length;
     if (ua < 1) {
       setStatus("请至少完成一轮作答后再生成报告。", true);
+      showToast("请至少完成一轮作答", "warning");
       return;
     }
     elReport.disabled = true;
+    setButtonLoading(elReport, true);
     setStatus("正在生成评估报告…");
-    elReportContent.innerHTML = "";
+    elReportContent.innerHTML = `
+      <div class="skeleton skeleton-title"></div>
+      <div class="skeleton skeleton-text" style="width:80%"></div>
+      <div class="skeleton skeleton-text" style="width:60%"></div>
+      <div class="skeleton skeleton-card"></div>
+    `;
     try {
       const data = await fetchJson("/interview/report", {
         method: "POST",
@@ -933,11 +1008,15 @@
       elReportPanel.classList.remove("hidden");
       elReportPanel.scrollIntoView({ behavior: "smooth", block: "start" });
       setStatus("");
+      showToast("评估报告已生成", "success");
       loadHistory();
       drawGrowthChart();
     } catch (e) {
       setStatus(String(e.message || e), true);
+      elReportContent.innerHTML = "";
+      showToast("生成报告失败: " + (e.message || e), "error");
     } finally {
+      setButtonLoading(elReport, false);
       elReport.disabled = false;
     }
   });
@@ -1069,6 +1148,7 @@
       setCallLineStatus("点击麦克风开始录音，再次点击结束并发送。");
     setStatus("");
     elRole.value = "";
+    showToast("会话已重置", "info");
   });
 
   fetch("/auth/check", { credentials: "include" })
