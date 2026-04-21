@@ -2,12 +2,12 @@
 音频分析服务：语音识别 + 音频特征提取
 
 功能：
-1. Whisper语音识别：文本转写 + 词级时间戳 + 置信度
-2. librosa音频特征：音调(F0)、音量、停顿分析
+1. 阿里云百炼 Qwen-ASR 语音转写（OpenAI 兼容接口 + Base64 音频）
+2. librosa 音频特征：音调(F0)、音量、停顿分析
 3. 综合表达分析：语速、清晰度、自信度
 
 依赖：
-- openai-whisper: 语音识别
+- httpx（经 dashscope_asr 调用百炼）
 - librosa: 音频特征提取
 - soundfile: 音频文件读取
 """
@@ -23,10 +23,11 @@ from typing import Any
 import numpy as np
 
 from app.config import settings
+from app.services.dashscope_asr import transcribe_bytes
 
 
 def normalize_cn_script(text: str) -> str:
-    """Whisper 对中文偶发繁体或异体字，转为大陆简体，与界面与题库一致。"""
+    """ASR 输出偶发繁体或异体字，转为大陆简体，与界面与题库一致。"""
     if not text:
         return ""
     try:
@@ -37,9 +38,6 @@ def normalize_cn_script(text: str) -> str:
         return str(text)
 
 
-# 延迟导入，避免启动时加载大模型
-_whisper_model = None
-_whisper_loaded_name: str | None = None
 _librosa = None
 _COMMON_TERM_REPLACEMENTS: tuple[tuple[str, str], ...] = (
     ("spinboodle", "Spring Boot"),
@@ -177,36 +175,6 @@ def _get_hotwords() -> tuple[tuple[tuple[str, str], ...], dict[str, tuple[tuple[
     return _cached_hotwords_common, _cached_hotwords_role
 
 
-def _split_audio_by_silence(audio_16k: np.ndarray) -> list[tuple[int, int]]:
-    """基于静音切分较长音频，返回 [start_idx, end_idx) 采样点区间。"""
-    librosa = _get_librosa()
-    intervals = librosa.effects.split(
-        audio_16k,
-        top_db=int(settings.whisper_vad_top_db),
-        frame_length=2048,
-        hop_length=512,
-    )
-    if len(intervals) == 0:
-        return [(0, len(audio_16k))]
-
-    min_samples = int(max(1, settings.whisper_vad_min_chunk_ms) * 16)
-    merged: list[tuple[int, int]] = []
-    cur_start, cur_end = int(intervals[0][0]), int(intervals[0][1])
-    for s, e in intervals[1:]:
-        s_i, e_i = int(s), int(e)
-        # 相邻过近直接并段，减少句子被错误切碎
-        if s_i - cur_end <= 3200:
-            cur_end = e_i
-            continue
-        if cur_end - cur_start < min_samples:
-            cur_end = e_i
-            continue
-        merged.append((cur_start, cur_end))
-        cur_start, cur_end = s_i, e_i
-    merged.append((cur_start, cur_end))
-    return merged
-
-
 def normalize_transcript_terms(text: str, role_id: str | None = None) -> str:
     """识别后术语归一：修正常见误识别，按岗位补充技术词。"""
     out = str(text or "").strip()
@@ -225,24 +193,6 @@ def normalize_transcript_terms(text: str, role_id: str | None = None) -> str:
     for src, dst in _COMMON_CN_REPLACEMENTS:
         out = out.replace(src, dst)
     return out
-
-
-def _get_whisper_model():
-    """延迟加载 Whisper；模型名以配置为准（变更后重新 load）。"""
-    global _whisper_model, _whisper_loaded_name
-    name = (settings.whisper_model or "base").strip()
-    if _whisper_model is not None and _whisper_loaded_name == name:
-        return _whisper_model
-    import whisper
-
-    _whisper_model = whisper.load_model(name)
-    _whisper_loaded_name = name
-    return _whisper_model
-
-
-def preload_whisper_model() -> None:
-    """在应用启动时调用，可省去首次语音请求的模型加载等待。"""
-    _get_whisper_model()
 
 
 def _get_librosa():
@@ -301,146 +251,66 @@ def load_audio_from_bytes(audio_bytes: bytes, filename: str = "audio.webm") -> t
         raise RuntimeError(f"无法加载音频文件: {e}")
 
 
-# ============================================================
-# Whisper语音识别
-# ============================================================
-
-def _audio_to_mono_float32(y: np.ndarray) -> np.ndarray:
-    a = np.asarray(y, dtype=np.float32)
+def _mono_float32(audio: np.ndarray) -> np.ndarray:
+    a = np.asarray(audio, dtype=np.float32)
     if a.ndim > 1:
         a = a.mean(axis=1)
     return a
 
 
-def _resample_to_16k(audio: np.ndarray, sr: int) -> np.ndarray:
-    audio = _audio_to_mono_float32(audio)
-    if sr == 16000:
-        return audio
+def waveform_to_wav_16k_mono_pcm16(audio: np.ndarray, sr: int) -> bytes:
+    """将任意采样率波形转为 16kHz 单声道 16bit PCM WAV 字节流（供 Qwen-ASR）。"""
     librosa = _get_librosa()
-    return librosa.resample(audio, orig_sr=sr, target_sr=16000).astype(np.float32)
+    y = _mono_float32(audio)
+    if sr != 16000:
+        y = librosa.resample(y, orig_sr=sr, target_sr=16000).astype(np.float32)
+    out = io.BytesIO()
+    import soundfile as sf
+
+    sf.write(out, y, 16000, format="WAV", subtype="PCM_16")
+    out.seek(0)
+    return out.read()
 
 
-def _transcribe_single_chunk(
-    model: Any,
-    chunk_audio_16k: np.ndarray,
-    language: str,
-    *,
-    with_initial_prompt: bool,
-) -> dict[str, Any]:
-    import torch
-
-    transcribe_kw: dict[str, Any] = {
-        "fp16": torch.cuda.is_available(),
-        "verbose": False,
-        "beam_size": max(1, int(settings.whisper_beam_size)),
-        "temperature": float(settings.whisper_temperature),
-        "condition_on_previous_text": bool(settings.whisper_condition_on_previous_text),
-    }
-    if language:
-        transcribe_kw["language"] = language
-    if with_initial_prompt and (language or "").lower() in ("zh", "chinese"):
-        transcribe_kw.setdefault(
-            "initial_prompt",
-            "以下为普通话口语，请用规范简体中文书写，专有名词可用常见英文。",
-        )
-    return model.transcribe(chunk_audio_16k, **transcribe_kw)
+# ============================================================
+# 百炼 Qwen-ASR 语音识别
+# ============================================================
 
 
-def transcribe_with_whisper_array(
-    audio: np.ndarray,
-    sr: int,
+async def transcribe_with_dashscope(
+    audio_bytes: bytes,
     language: str = "zh",
     role_id: str | None = None,
+    *,
+    filename: str = "audio.wav",
 ) -> dict[str, Any]:
     """
-    对已加载的波形做 Whisper 转写（整段音频，无 30 秒 pad_or_trim 截断）。
+    调用阿里云百炼 Qwen-ASR（OpenAI 兼容 chat/completions + Base64 音频）。
+
+    返回字段与旧版本地识别保持一致，便于报告与前端解析。
     """
-    model = _get_whisper_model()
-    duration_sec = float(len(audio)) / float(sr)
-    audio_16k = _resample_to_16k(audio, sr)
-    use_vad = bool(settings.whisper_vad_enabled) and duration_sec >= float(settings.whisper_vad_min_duration_sec)
-    chunks: list[tuple[int, int]]
-    if use_vad:
-        chunks = _split_audio_by_silence(audio_16k)
-    else:
-        chunks = [(0, len(audio_16k))]
+    audio_array, sr = load_audio_from_bytes(audio_bytes, filename=filename)
+    duration_sec = float(len(audio_array)) / float(sr)
+    wav_bytes = waveform_to_wav_16k_mono_pcm16(audio_array, sr)
 
-    raw_text_parts: list[str] = []
-    segments_out: list[dict[str, Any]] = []
-    logprob_weights: list[tuple[float, float]] = []
-
-    for idx, (s_i, e_i) in enumerate(chunks):
-        chunk_audio = audio_16k[s_i:e_i]
-        if len(chunk_audio) < 1600:
-            continue
-        chunk_offset_sec = float(s_i) / 16000.0
-        raw = _transcribe_single_chunk(
-            model,
-            chunk_audio,
-            language,
-            with_initial_prompt=(idx == 0),
-        )
-        part = str(raw.get("text") or "").strip()
-        if part:
-            raw_text_parts.append(part)
-        for seg in raw.get("segments") or []:
-            if isinstance(seg, dict):
-                start = float(seg.get("start", 0)) + chunk_offset_sec
-                end = float(seg.get("end", 0)) + chunk_offset_sec
-                stext = str(seg.get("text", "")).strip()
-                lp = seg.get("avg_logprob")
-            else:
-                start = float(getattr(seg, "start", 0)) + chunk_offset_sec
-                end = float(getattr(seg, "end", 0)) + chunk_offset_sec
-                stext = str(getattr(seg, "text", "") or "").strip()
-                lp = getattr(seg, "avg_logprob", None)
-            segments_out.append(
-                {
-                    "start": start,
-                    "end": end,
-                    "text": normalize_transcript_terms(normalize_cn_script(stext), role_id=role_id),
-                }
-            )
-            if lp is not None:
-                w = max(0.001, end - start)
-                logprob_weights.append((float(lp), w))
-
-    raw_text = " ".join(raw_text_parts).strip()
-    text = normalize_transcript_terms(normalize_cn_script(raw_text), role_id=role_id)
-
-    confidence_avg: float | None = None
-    if logprob_weights:
-        tw = sum(w for _, w in logprob_weights)
-        avg_lp = sum(lp * w for lp, w in logprob_weights) / tw
-        confidence_avg = float(np.clip(np.exp(avg_lp), 0.0, 1.0))
+    raw_text = await transcribe_bytes(wav_bytes, mime_type="audio/wav", language=language)
+    text = normalize_transcript_terms(normalize_cn_script(raw_text.strip()), role_id=role_id)
 
     return {
         "text": text,
-        "segments": segments_out,
+        "segments": [
+            {
+                "start": 0.0,
+                "end": round(duration_sec, 2),
+                "text": text,
+            }
+        ],
         "word_timestamps": [],
-        "confidence_avg": confidence_avg,
+        "confidence_avg": None,
         "duration_sec": round(duration_sec, 2),
         "word_count": len(text.replace(" ", "")),
     }
 
-
-def transcribe_with_whisper(
-    audio_bytes: bytes,
-    language: str = "zh",
-    role_id: str | None = None,
-) -> dict[str, Any]:
-    """
-    使用Whisper进行语音识别，返回详细结果。
-
-    返回：
-    - text: 完整转写文本
-    - segments: 分段信息（含时间戳）
-    - word_timestamps: 词级时间戳（如果可用）
-    - confidence_avg: 平均置信度（按段时长加权的 avg_logprob 再 exp，并裁剪到 0~1）
-    - duration_sec: 音频时长
-    """
-    audio_array, sr = load_audio_from_bytes(audio_bytes)
-    return transcribe_with_whisper_array(audio_array, sr, language=language, role_id=role_id)
 
 def _extract_audio_features_array(
     audio: np.ndarray,
@@ -575,12 +445,14 @@ def extract_audio_features(
 # 综合表达分析
 # ============================================================
 
-def analyze_speech_expression(
+async def analyze_speech_expression(
     audio_bytes: bytes,
     transcript_result: dict[str, Any] | None = None,
     *,
     skip_pitch: bool | None = None,
     role_id: str | None = None,
+    language: str = "zh",
+    filename: str = "audio.wav",
 ) -> dict[str, Any]:
     """
     综合分析语音表达：语速、清晰度、自信度。
@@ -588,16 +460,21 @@ def analyze_speech_expression(
     参数：
     - audio_bytes: 音频数据
     - transcript_result: 已有的转写结果（可选，避免重复识别）
-    - skip_pitch: 为 True 时跳过 pyin 音高（大幅加速）；None 时读配置 whisper_skip_pitch
+    - skip_pitch: 为 True 时跳过 pyin 音高（大幅加速）；None 时读配置 audio_skip_pitch
 
     返回：完整的表达分析结果
     """
     audio, sr = load_audio_from_bytes(audio_bytes)
-    do_pitch = not (settings.whisper_skip_pitch if skip_pitch is None else skip_pitch)
+    do_pitch = not (settings.audio_skip_pitch if skip_pitch is None else skip_pitch)
 
-    # 1. 语音识别（与特征共用一次解码，省 IO/解码）
+    # 1. 语音识别（百炼 Qwen-ASR）
     if transcript_result is None:
-        transcript_result = transcribe_with_whisper_array(audio, sr, role_id=role_id)
+        transcript_result = await transcribe_with_dashscope(
+            audio_bytes,
+            language=language,
+            role_id=role_id,
+            filename=filename,
+        )
 
     # 2. 音频特征提取
     audio_features = _extract_audio_features_array(audio, sr, include_pitch=do_pitch)

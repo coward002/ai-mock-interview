@@ -526,7 +526,7 @@ def merge_audio_analysis_results(
     合并消息元数据与服务端音频分析结果。
 
     当用户使用语音上传模式时，服务端会进行完整的音频分析
-    （Whisper + librosa），包括音调、音量、停顿等特征。
+    （Qwen-ASR + librosa），包括音调、音量、停顿等特征。
 
     参数：
     - messages: 对话消息列表

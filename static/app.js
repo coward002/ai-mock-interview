@@ -30,6 +30,7 @@
   const elPttBtn = $("ptt-btn");
   const elCallLine = $("call-line");
   const elVoiceShowLog = $("voice-show-log");
+  const elLogout = $("logout");
 
   /** 语音模式底部提示区：单行状态文案 */
   function setCallLineStatus(message) {
@@ -184,9 +185,9 @@
       elTabVoice.setAttribute("aria-selected", String(isVoice));
     }
     if (elModeHint) {
-      elModeHint.innerHTML = isVoice
-        ? "<strong>语音通话</strong>：点麦克风<strong>开始</strong>录音，再点一次<strong>结束</strong>并自动发送。面试官回复会语音播报，可用上方「播报」区暂停或跳过本段。下方可勾选是否显示完整文字记录。"
-        : "<strong>文字对话</strong>：在输入框输入，Enter 发送；回复仅以文字显示。";
+      elModeHint.textContent = isVoice
+        ? "语音：麦克风开始/结束录音，回复可朗读；可关闭完整记录以简化界面。"
+        : "文字：输入后 Enter 发送。";
     }
     applyMessagesLayout();
     try {
@@ -236,8 +237,16 @@
     elTabVoice.addEventListener("click", () => setMode("voice"));
   }
 
+  function setConnPill(ok) {
+    const el = $("conn-pill");
+    if (!el) return;
+    el.textContent = ok ? "已连接" : "离线";
+    el.classList.toggle("live-pill--warn", !ok);
+  }
+
   async function fetchJson(url, options = {}) {
     const res = await fetch(url, {
+      credentials: "include",
       ...options,
       headers: {
         Accept: "application/json",
@@ -253,6 +262,10 @@
       /* ignore */
     }
     if (!res.ok) {
+      if (res.status === 401) {
+        window.location.href = "/login";
+        throw new Error("未登录或会话已过期");
+      }
       const detail =
         data && data.detail !== undefined
           ? typeof data.detail === "string"
@@ -273,6 +286,7 @@
       if (!roles.length) {
         elRole.innerHTML = "<option value=\"\">（暂无岗位数据）</option>";
         setStatus("请在 data/ 目录下配置题库 JSON。", true);
+        setConnPill(true);
         return;
       }
       const opt0 = document.createElement("option");
@@ -287,8 +301,10 @@
         elRole.appendChild(o);
       }
       setStatus("");
+      setConnPill(true);
     } catch (e) {
       setStatus(String(e.message || e), true);
+      setConnPill(false);
     } finally {
       elStart.disabled = false;
     }
@@ -409,7 +425,7 @@
       return;
     }
     elStart.disabled = true;
-    setStatus("正在生成开场与自我介绍引导…");
+    setStatus("正在初始化会话…");
     try {
       const data = await fetchJson("/interview/start", {
         method: "POST",
@@ -466,7 +482,7 @@
   }
 
   /**
-   * 语音识别：使用 MediaRecorder 录音 + 服务端 Whisper 识别
+   * 语音识别：使用 MediaRecorder 录音 + 服务端百炼 Qwen-ASR 识别
    * （Web Speech API 在中国大陆因网络问题无法使用）
    */
   let pttMediaRecorder = null;
@@ -669,11 +685,17 @@
             formData.append('language', 'zh');
             if (state.role) formData.append('role_id', state.role);
 
-            const res = await fetch('/audio/analyze', {
-              method: 'POST',
+            const res = await fetch("/audio/analyze", {
+              method: "POST",
+              credentials: "include",
               body: formData,
             });
 
+            if (res.status === 401) {
+              window.location.href = "/login";
+              resolve();
+              return;
+            }
             if (!res.ok) {
               const errText = await res.text();
               throw new Error(errText || `HTTP ${res.status}`);
@@ -1044,12 +1066,28 @@
       elHistoryDetail.classList.add("hidden");
     }
     if (elCallLine)
-      setCallLineStatus(
-        "先点一次麦克风开始录音，说完再点一次结束；结束后自动发送并等待面试官回复。"
-      );
+      setCallLineStatus("点击麦克风开始录音，再次点击结束并发送。");
     setStatus("");
     elRole.value = "";
   });
+
+  fetch("/auth/check", { credentials: "include" })
+    .then((r) => r.json())
+    .then((j) => {
+      if (j.skip_login && elLogout) elLogout.classList.add("hidden");
+    })
+    .catch(() => {});
+
+  if (elLogout) {
+    elLogout.addEventListener("click", async () => {
+      try {
+        await fetch("/auth/logout", { method: "POST", credentials: "include" });
+      } catch {
+        /* ignore */
+      }
+      window.location.href = "/login";
+    });
+  }
 
   applyModeUi();
   loadRoles();

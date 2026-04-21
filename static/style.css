@@ -305,12 +305,6 @@ header p {
   margin-bottom: 1rem;
 }
 
-.panel h2 {
-  margin: 0 0 1rem;
-  font-size: 1rem;
-  font-weight: 600;
-}
-
 .row {
   display: flex;
   flex-wrap: wrap;
@@ -378,17 +372,6 @@ button.secondary:hover:not(:disabled) {
 
 #chat-panel.hidden {
   display: none;
-}
-
-#role-badge {
-  display: inline-block;
-  margin-bottom: 0.75rem;
-  padding: 0.25rem 0.6rem;
-  background: #eef6f6;
-  color: var(--accent);
-  border-radius: 6px;
-  font-size: 0.8rem;
-  font-weight: 500;
 }
 
 #messages {
@@ -719,4 +702,314 @@ footer.note {
 
 a {
   color: var(--accent);
+}
+
+/* —— 应用壳层 / 登录页 —— */
+.app-body {
+  margin: 0;
+  min-height: 100vh;
+  background: linear-gradient(160deg, #e8eef2 0%, #f0f2f5 40%, #e4eaee 100%);
+  color: var(--text);
+  line-height: 1.5;
+}
+
+.app-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.65rem 1.25rem;
+  background: linear-gradient(90deg, #0c2f33 0%, #124040 50%, #0d3d42 100%);
+  color: #e8f4f4;
+  box-shadow: 0 2px 16px rgba(0, 0, 0, 0.12);
+  position: sticky;
+  top: 0;
+  z-index: 40;
+}
+
+.topbar-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.brand-mark {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #1a9a9a, #0d6e6e);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  flex-shrink: 0;
+}
+
+.brand-mark--lg {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+}
+
+.brand-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.05rem;
+  min-width: 0;
+}
+
+.brand-name {
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.brand-tagline {
+  font-size: 0.72rem;
+  opacity: 0.75;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.live-pill {
+  font-size: 0.72rem;
+  padding: 0.25rem 0.55rem;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.25);
+  color: #a7f3d0;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+.live-pill--warn {
+  background: rgba(248, 113, 113, 0.2);
+  color: #fecaca;
+  border-color: rgba(248, 113, 113, 0.35);
+}
+
+.btn-ghost {
+  padding: 0.4rem 0.75rem;
+  font-size: 0.82rem;
+  background: rgba(255, 255, 255, 0.08);
+  color: #e8f4f4;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.app-body-inner {
+  flex: 1;
+  display: flex;
+  max-width: 1280px;
+  width: 100%;
+  margin: 0 auto;
+  min-height: 0;
+}
+
+.sidebar {
+  width: 200px;
+  flex-shrink: 0;
+  padding: 1.25rem 0.75rem 1.25rem 1.25rem;
+  border-right: 1px solid rgba(0, 0, 0, 0.06);
+  background: rgba(255, 255, 255, 0.45);
+  backdrop-filter: blur(8px);
+}
+
+.sidebar-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  position: sticky;
+  top: 4.5rem;
+}
+
+.nav-link {
+  display: block;
+  padding: 0.5rem 0.65rem;
+  border-radius: 8px;
+  font-size: 0.88rem;
+  color: var(--muted);
+  text-decoration: none;
+  border: 1px solid transparent;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.nav-link:hover {
+  background: rgba(13, 110, 110, 0.08);
+  color: var(--text);
+}
+
+.main-scroll {
+  flex: 1;
+  min-width: 0;
+  padding: 1.25rem 1.25rem 2.5rem 1rem;
+  overflow-y: auto;
+  max-height: calc(100vh - 52px);
+}
+
+.card-elevated {
+  box-shadow: 0 8px 32px rgba(15, 23, 42, 0.06);
+}
+
+.panel-head {
+  margin-bottom: 1rem;
+}
+
+.panel-title {
+  margin: 0 0 0.25rem;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.panel-desc {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.panel h2.panel-title {
+  margin: 0 0 0.25rem;
+}
+
+.role-chip {
+  display: inline-block;
+  margin-top: 0.35rem;
+  padding: 0.2rem 0.55rem;
+  background: #eef6f6;
+  color: var(--accent);
+  border-radius: 6px;
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+
+.role-chip:empty {
+  display: none;
+}
+
+.panel {
+  margin-bottom: 1.1rem;
+}
+
+@media (max-width: 768px) {
+  .app-body-inner {
+    flex-direction: column;
+  }
+
+  .sidebar {
+    width: 100%;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+    padding: 0.75rem 1rem;
+  }
+
+  .sidebar-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    position: static;
+    gap: 0.35rem;
+  }
+
+  .nav-link {
+    padding: 0.35rem 0.5rem;
+    font-size: 0.8rem;
+  }
+
+  .main-scroll {
+    max-height: none;
+    padding: 1rem;
+  }
+
+  .topbar {
+    flex-wrap: wrap;
+  }
+}
+
+/* 登录页 */
+.auth-body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  background: linear-gradient(145deg, #0c2f33 0%, #1a4d52 45%, #0d3d42 100%);
+  font-family: inherit;
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 400px;
+  background: var(--surface);
+  border-radius: 16px;
+  padding: 2rem 1.75rem;
+  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.auth-brand {
+  text-align: center;
+  margin-bottom: 1.5rem;
+}
+
+.auth-brand .brand-mark {
+  margin: 0 auto 0.75rem;
+  display: block;
+}
+
+.auth-title {
+  margin: 0 0 0.35rem;
+  font-size: 1.35rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.auth-sub {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.auth-label {
+  font-size: 0.8rem;
+  color: var(--muted);
+  margin-top: 0.35rem;
+}
+
+.auth-input {
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 0.95rem;
+  font-family: inherit;
+}
+
+.auth-error {
+  margin: 0.5rem 0 0;
+  font-size: 0.82rem;
+  color: #b42318;
+}
+
+.auth-submit {
+  margin-top: 1rem;
+  width: 100%;
+  padding: 0.65rem;
+  font-size: 0.95rem;
 }

@@ -1,6 +1,6 @@
 # AI 模拟面试与能力提升
 
-面向计算机相关专业学生的 **校招技术面模拟** Web 应用：选岗、多轮对话（文字/语音）、结构化评估报告、历史与成长曲线。大模型负责面试官与报告；本地 **Whisper** 做语音转写，**librosa** 做声学特征并与表达分析结合；知识库支持 **向量检索 RAG**（可回退全文拼接）。
+面向计算机相关专业学生的 **校招技术面模拟** Web 应用：选岗、多轮对话（文字/语音）、结构化评估报告、历史与成长曲线。大模型负责面试官与报告；语音转写使用 **阿里云百炼 Qwen-ASR**（与聊天共用 API-KEY），**librosa** 做声学特征并与表达分析结合；知识库支持 **向量检索 RAG**（可回退全文拼接）。
 
 ---
 
@@ -20,7 +20,7 @@
 
 - **Python**：建议 **3.10 或 3.11**（与当前依赖兼容为宜）。
 - **操作系统**：Windows / macOS / Linux 均可；语音若录 **webm**，建议安装 **FFmpeg** 以便服务端解码（未装时部分环境仍可能通过临时文件 + librosa 成功，以实测为准）。
-- **网络**：需能访问 **大模型 API**（默认配置为阿里云百炼兼容 OpenAI 接口）；首次使用 **Whisper** 会自动下载模型权重到本机缓存（体积随 `WHISPER_MODEL` 变化）。
+- **网络**：需能访问 **阿里云百炼**（`LLM_API_BASE` 默认可用北京地域；新加坡等国际地域请改用控制台文档中的兼容接口地址与对应 API-KEY）。
 - **浏览器**：语音与 TTS 建议 **Chrome** 或 **Edge**；使用 **`http://127.0.0.1:8000/ui` 或 `http://localhost:8000/ui`**，勿用 `file://` 打开页面。
 
 ---
@@ -37,14 +37,13 @@ pip install -r requirements.txt
 copy .env.example .env
 ```
 
-编辑 **`.env`**：至少填写 **`LLM_API_KEY=`**（百炼控制台创建的 API-KEY），其余可保持默认。
+编辑 **`.env`**：至少填写 **`LLM_API_KEY=`**（百炼控制台创建的 API-KEY，**语音识别与聊天共用**），其余可保持默认。
 
 启动服务：
 
 ```powershell
 python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 
 浏览器访问：**http://127.0.0.1:8000/ui**  
 API 文档：**http://127.0.0.1:8000/docs**
@@ -60,7 +59,7 @@ API 文档：**http://127.0.0.1:8000/docs**
   - **Scripts** 是 Windows 下 venv 里放可执行文件（如 `python.exe`、`pip.exe`）的目录；**`.ps1`** 是 PowerShell 脚本。若提示「无法加载脚本」，可先执行：`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`（需自行评估安全策略），或改用 **`.\.venv\Scripts\activate.bat`**（CMD）也可激活。
 
 - **`pip install -r requirements.txt`**  
-  按清单把本项目需要的第三方库（FastAPI、Whisper 等）装进 **当前已激活的** `.venv`，不会污染系统 Python。
+  按清单把本项目需要的第三方库（FastAPI、librosa 等）装进 **当前已激活的** `.venv`，不会污染系统 Python。
 
 - **`python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000`**  
   - **Uvicorn**：一个 **ASGI 服务器**，专门用来 **运行 FastAPI 这类 Web 应用**（负责监听端口、接收浏览器请求、把请求交给你的 `app`）。  
@@ -69,16 +68,14 @@ API 文档：**http://127.0.0.1:8000/docs**
   - **`--host 127.0.0.1`**：只在本机网卡上监听（本机浏览器访问）；若需局域网别的设备访问可改为 `0.0.0.0`（注意安全）。  
   - **`--port 8000`**：使用 **8000 端口**，所以浏览器地址里是 `:8000`。
 
-可选：在 `.env` 中设置 **`WHISPER_PRELOAD=true`**，可在进程启动时预加载 Whisper，减少「第一次点击语音」的等待（占用内存）。
-
 ---
 
 ## 功能摘要
 
 - **岗位**：Java 后端、Web 前端、Python 算法（数据/ML 向），题库 + 分岗 system 提示词 + `knowledge/<role_id>/` 知识库。
 - **对话**：`POST /chat`，支持用户消息可选 **`meta`**（语音轮次含 `audio_analysis` 等）。
-- **语音**：前端 **MediaRecorder** 录音 → **`POST /audio/analyze`**（Whisper 转写 + 语速/清晰度/自信度等）→ 文本进入聊天；转写结果经 **`zhconv`** 统一为**简体**（需已安装依赖）。
-- **术语纠错**：识别后自动执行「内置技术词库 + 可配置词表」纠错，按岗位（Java 后端 / Web 前端 / Python 算法）增强技术词准确率；可在 `data/stt_hotwords/*.json` 持续扩展。
+- **语音**：前端 **MediaRecorder** 录音 → **`POST /audio/analyze`**（百炼 Qwen-ASR 转写 + 语速/清晰度/自信度等）→ 文本进入聊天；转写结果经 **`zhconv`** 统一为**简体**（需已安装依赖）。
+- **可选术语归一**：若存在 `data/stt_hotwords/*.json`，识别后可按岗位做轻量替换（无文件则仅用内置规则）。
 - **追问与节奏**：`followup_hints` 按岗位关键词向 system 注入追问与轮次提示（需请求带 **`role_id`**）。
 - **报告**：`POST /interview/report`；历史与曲线读写 **`data/reports/`**。
 
@@ -89,14 +86,10 @@ API 文档：**http://127.0.0.1:8000/docs**
 | 变量 | 含义 |
 |------|------|
 | `LLM_API_BASE` / `LLM_API_KEY` / `LLM_MODEL` | 大模型兼容接口与密钥、模型名 |
+| `ASR_MODEL` / `ASR_ENABLE_ITN` / `ASR_TIMEOUT_SEC` / `ASR_MAX_UPLOAD_BYTES` | 百炼语音识别（默认 `qwen3-asr-flash`，与 `LLM_API_KEY` 共用） |
 | `RAG_ENABLED` | 是否启用向量检索（失败或未配密钥时回退全文） |
 | `INTERVIEW_MAX_USER_TURNS` | 用户消息条数上限，达到后引导收尾 |
-| `WHISPER_MODEL` | `tiny` / `base` / `small` 等，默认 `base` |
-| `WHISPER_BEAM_SIZE` / `WHISPER_TEMPERATURE` | 识别速度与质量权衡 |
-| `WHISPER_PRELOAD` | `true` 启动即加载模型；`false` 首次语音时再加载（默认） |
-| `WHISPER_SKIP_PITCH` | 为 `true` 时跳过音高分析以加速完整分析 |
-| `STT_TERMS_ENABLED` | 是否启用识别后术语纠错（默认开启） |
-| `STT_TERMS_DIR` | 术语词表目录（默认 `data/stt_hotwords`） |
+| `AUDIO_SKIP_PITCH` | 为 `true` 时跳过音高分析以加速完整分析（兼容旧名 `WHISPER_SKIP_PITCH`） |
 
 详见 `.env.example` 注释。
 
@@ -126,8 +119,8 @@ API 文档：**http://127.0.0.1:8000/docs**
 2. **大模型或 RAG 报错**  
    检查 `.env` 中 **`LLM_API_KEY`** 是否填写；关闭 RAG 可设 **`RAG_ENABLED=false`** 使用全文回退。
 
-3. **Whisper 第一次很慢**  
-   正在下载模型；或 CPU 推理较慢。可改 **`WHISPER_MODEL=tiny`** 或开启 **`WHISPER_PRELOAD=true`**。
+3. **语音识别报错或 503**  
+   确认 **`LLM_API_KEY`** 有效、本机可访问 **`LLM_API_BASE`**；录音勿过长过大（见 `ASR_MAX_UPLOAD_BYTES`）；百炼控制台需开通对应 ASR 模型权限。
 
 4. **`zhconv` 相关报错**  
    执行 `pip install -r requirements.txt` 确保安装 **`zhconv`**。

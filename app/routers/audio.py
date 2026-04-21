@@ -10,11 +10,8 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
 from typing import Any
 
-from app.services.audio_analysis import (
-    analyze_speech_expression,
-    transcribe_with_whisper,
-    extract_audio_features,
-)
+from app.services.audio_analysis import analyze_speech_expression, transcribe_with_dashscope
+from app.services.dashscope_asr import ASRError
 
 router = APIRouter(prefix="/audio", tags=["audio"])
 
@@ -84,11 +81,15 @@ async def upload_audio(
     if len(audio_bytes) < 1000:
         raise HTTPException(status_code=400, detail="音频文件过小或为空")
 
-    # 语音识别
+    # 语音识别（百炼 Qwen-ASR）
     try:
-        result = transcribe_with_whisper(audio_bytes, role_id=role_id)
+        result = await transcribe_with_dashscope(
+            audio_bytes, role_id=role_id, filename=filename or "upload.bin"
+        )
+    except ASRError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from e
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"语音识别失败: {e}")
+        raise HTTPException(status_code=500, detail=f"语音识别失败: {e}") from e
 
     text = result.get("text", "").strip()
     if not text:
@@ -119,7 +120,7 @@ async def analyze_audio(
     include_features: bool = Form(default=True, description="是否包含详细音频特征"),
     fast_features: bool = Form(
         default=False,
-        description="为 true 时跳过音高(pyin)分析，显著加快整段分析（Whisper 仍会跑）",
+        description="为 true 时跳过音高(pyin)分析，显著加快整段分析（云端 ASR 仍会调用）",
     ),
 ):
     """
@@ -136,15 +137,19 @@ async def analyze_audio(
     if len(audio_bytes) < 1000:
         raise HTTPException(status_code=400, detail="音频文件过小或为空")
 
-    # 完整分析（fast_features 仅影响特征侧；与 .env WHISPER_SKIP_PITCH 二选一叠加：任一为真则跳过音高）
+    # 完整分析（fast_features 仅影响特征侧；与 .env AUDIO_SKIP_PITCH 二选一叠加：任一为真则跳过音高）
     try:
-        result = analyze_speech_expression(
+        result = await analyze_speech_expression(
             audio_bytes,
             skip_pitch=True if fast_features else None,
             role_id=role_id,
+            language=language,
+            filename=file.filename or "recording.wav",
         )
+    except ASRError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from e
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"音频分析失败: {e}")
+        raise HTTPException(status_code=500, detail=f"音频分析失败: {e}") from e
 
     transcript = result.get("transcript", {})
     audio_features = result.get("audio_features", {})
@@ -189,9 +194,13 @@ async def quick_transcribe(
         raise HTTPException(status_code=400, detail=f"读取音频失败: {e}")
 
     try:
-        result = transcribe_with_whisper(audio_bytes, role_id=role_id)
+        result = await transcribe_with_dashscope(
+            audio_bytes, role_id=role_id, filename=file.filename or "recording.wav"
+        )
+    except ASRError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from e
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"语音识别失败: {e}")
+        raise HTTPException(status_code=500, detail=f"语音识别失败: {e}") from e
 
     return {
         "text": result.get("text", ""),
