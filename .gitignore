@@ -11,3 +11,6 @@ data/reports/*.json
 
 # 知识库向量缓存（可删，重启会按 md 重建）
 data/kb_embed_cache/
+
+# 个人任务二（RAG）独立目录
+个人任务二_RAG/
